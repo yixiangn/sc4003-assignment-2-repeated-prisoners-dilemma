@@ -1,0 +1,27 @@
+// Paste a version of this inside ThreePrisonersDilemma as a new inner class.
+// Then update makePlayer() and numPlayers.
+
+class NgYiXiangPlayer extends Player {
+    int selectAction(int n, int[] myHistory, int[] oppHistory1, int[] oppHistory2) {
+        if (n == 0) return 0; // cooperate first
+
+        int opp1Defects = 0;
+        int opp2Defects = 0;
+        for (int i = 0; i < n; i++) {
+            opp1Defects += oppHistory1[i];
+            opp2Defects += oppHistory2[i];
+        }
+
+        double rate1 = (double) opp1Defects / n;
+        double rate2 = (double) opp2Defects / n;
+
+        // Simple first baseline:
+        // punish if either opponent defects too much
+        if (rate1 > 0.5 || rate2 > 0.5) return 1;
+
+        // retaliate if both defected last round
+        if (oppHistory1[n - 1] == 1 && oppHistory2[n - 1] == 1) return 1;
+
+        return 0;
+    }
+}
