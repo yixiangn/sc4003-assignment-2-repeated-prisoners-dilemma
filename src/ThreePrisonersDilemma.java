@@ -46,6 +46,16 @@ public class ThreePrisonersDilemma {
 		}
 	}
 	
+	class TournamentResult {
+    float[] totalScore;
+    int[] sortedOrder;
+
+    TournamentResult(float[] totalScore, int[] sortedOrder) {
+        this.totalScore = totalScore;
+        this.sortedOrder = sortedOrder;
+    }
+}
+
 	/* Here are four simple strategies: */
 	
 	class NicePlayer extends Player {
@@ -125,8 +135,453 @@ public class ThreePrisonersDilemma {
 				return oppHistory2[n-1];
 		}	
 	}
+	class BalancedPlayer extends Player {
+		int selectAction(int n, int[] myHistory, int[] oppHistory1, int[] oppHistory2) {
+			if (n == 0) return 0;
 
-	
+			int opp1Defects = 0;
+			int opp2Defects = 0;
+			for (int i = 0; i < n; i++) {
+				if (oppHistory1[i] == 1) opp1Defects++;
+				if (oppHistory2[i] == 1) opp2Defects++;
+			}
+
+			int last1 = oppHistory1[n - 1];
+			int last2 = oppHistory2[n - 1];
+
+			if (last1 == 1 && last2 == 1) {
+				return 1;
+			}
+
+			double opp1DefectRate = (double) opp1Defects / n;
+			double opp2DefectRate = (double) opp2Defects / n;
+
+			if (opp1DefectRate > 0.6 || opp2DefectRate > 0.6) {
+				return 1;
+			}
+
+			if (last1 == 0 && last2 == 0) {
+				return 0;
+			}
+
+			if (n >= 2) {
+				int recentDefections = 0;
+				for (int i = n - 2; i < n; i++) {
+					if (oppHistory1[i] == 1) recentDefections++;
+					if (oppHistory2[i] == 1) recentDefections++;
+				}
+
+				if (recentDefections >= 2) {
+					return 1;
+				}
+			}
+
+			return 0;
+		}
+	}	
+	class BalancedPlayerV2 extends Player {
+		int selectAction(int n, int[] myHistory, int[] oppHistory1, int[] oppHistory2) {
+			if (n == 0) return 0;
+
+			int last1 = oppHistory1[n - 1];
+			int last2 = oppHistory2[n - 1];
+
+			int opp1Defects = 0;
+			int opp2Defects = 0;
+
+			for (int i = 0; i < n; i++) {
+				if (oppHistory1[i] == 1) opp1Defects++;
+				if (oppHistory2[i] == 1) opp2Defects++;
+			}
+
+			double rate1 = (double) opp1Defects / n;
+			double rate2 = (double) opp2Defects / n;
+
+			if (last1 == 0 && last2 == 0) {
+				return 0;
+			}
+
+			if (last1 == 1 && last2 == 1) {
+				return 1;
+			}
+
+			if (rate1 > 0.5 || rate2 > 0.5) {
+				return 1;
+			}
+
+			if (n >= 3) {
+				int opp1RecentDefects = 0;
+				int opp2RecentDefects = 0;
+
+				for (int i = n - 3; i < n; i++) {
+					if (oppHistory1[i] == 1) opp1RecentDefects++;
+					if (oppHistory2[i] == 1) opp2RecentDefects++;
+				}
+
+				if (opp1RecentDefects >= 2 || opp2RecentDefects >= 2) {
+					return 1;
+				}
+			}
+
+			return 0;
+		}
+	}
+	class AdaptivePlayerV3 extends Player {
+		int punishmentTurns = 0;
+
+		int countDefects(int[] history, int n) {
+			int count = 0;
+			for (int i = 0; i < n; i++) {
+				if (history[i] == 1) count++;
+			}
+			return count;
+		}
+
+		int countRecentDefects(int[] history, int n, int window) {
+			int count = 0;
+			int start = Math.max(0, n - window);
+			for (int i = start; i < n; i++) {
+				if (history[i] == 1) count++;
+			}
+			return count;
+		}
+
+		int countTrailingDefects(int[] history, int n) {
+			int count = 0;
+			for (int i = n - 1; i >= 0; i--) {
+				if (history[i] == 1) count++;
+				else break;
+			}
+			return count;
+		}
+
+		int selectAction(int n, int[] myHistory, int[] oppHistory1, int[] oppHistory2) {
+			if (n == 0) return 0;
+
+			int last1 = oppHistory1[n - 1];
+			int last2 = oppHistory2[n - 1];
+
+			int def1 = countDefects(oppHistory1, n);
+			int def2 = countDefects(oppHistory2, n);
+
+			int recent1 = countRecentDefects(oppHistory1, n, 5);
+			int recent2 = countRecentDefects(oppHistory2, n, 5);
+
+			int streak1 = countTrailingDefects(oppHistory1, n);
+			int streak2 = countTrailingDefects(oppHistory2, n);
+
+			double rate1 = (double) def1 / n;
+			double rate2 = (double) def2 / n;
+
+			boolean bully1 = (rate1 > 0.65) || (recent1 >= 4) || (streak1 >= 2);
+			boolean bully2 = (rate2 > 0.65) || (recent2 >= 4) || (streak2 >= 2);
+
+			// If already punishing, keep defecting briefly unless peace clearly returns
+			if (punishmentTurns > 0) {
+				if (last1 == 0 && last2 == 0) {
+					punishmentTurns = 0;
+					return 0;
+				} else {
+					punishmentTurns--;
+					return 1;
+				}
+			}
+
+			// Stable cooperation -> cooperate
+			if (last1 == 0 && last2 == 0 && recent1 <= 1 && recent2 <= 1) {
+				return 0;
+			}
+
+			// Strong coordinated or repeated aggression -> punish for 2 rounds
+			if ((last1 == 1 && last2 == 1) || bully1 || bully2) {
+				punishmentTurns = 2;
+				return 1;
+			}
+
+			// If only one opponent defected, distinguish isolated slip from recurring exploitation
+			if (last1 != last2) {
+				boolean isolated1 = (last1 == 1 && recent1 == 1 && rate1 < 0.20);
+				boolean isolated2 = (last2 == 1 && recent2 == 1 && rate2 < 0.20);
+
+				if (isolated1 || isolated2) {
+					return 0; // forgive one-off defections from mostly cooperative opponents
+				} else {
+					punishmentTurns = 1;
+					return 1;
+				}
+			}
+
+			// Very cooperative environment -> cooperate
+			if (rate1 < 0.15 && rate2 < 0.15) {
+				return 0;
+			}
+
+			// Default to defense when uncertain
+			return 1;
+		}
+	}
+	class GrudgerPlayer extends Player {
+		int selectAction(int n, int[] myHistory, int[] oppHistory1, int[] oppHistory2) {
+			for (int i = 0; i < n; i++) {
+				if (oppHistory1[i] == 1 || oppHistory2[i] == 1) {
+					return 1;
+				}
+			}
+			return 0;
+		}
+	}
+
+	class SoftGrudgerPlayer extends Player {
+		int punishmentTurns = 0;
+
+		int selectAction(int n, int[] myHistory, int[] oppHistory1, int[] oppHistory2) {
+			if (n == 0) return 0;
+
+			if (punishmentTurns > 0) {
+				punishmentTurns--;
+				return 1;
+			}
+
+			if (oppHistory1[n - 1] == 1 || oppHistory2[n - 1] == 1) {
+				punishmentTurns = 2; // current round + next 2 rounds total punishment feel
+				return 1;
+			}
+
+			return 0;
+		}
+	}
+
+	class AlternatorPlayer extends Player {
+		int selectAction(int n, int[] myHistory, int[] oppHistory1, int[] oppHistory2) {
+			return n % 2;
+		}
+	}
+
+	class ProbePlayer extends Player {
+		int selectAction(int n, int[] myHistory, int[] oppHistory1, int[] oppHistory2) {
+			if (n == 0 || n == 1) return 0;
+
+			// Probe every 6th round if environment seems peaceful
+			if (n % 6 == 0) {
+				int recentDefects = 0;
+				int start = Math.max(0, n - 3);
+				for (int i = start; i < n; i++) {
+					if (oppHistory1[i] == 1) recentDefects++;
+					if (oppHistory2[i] == 1) recentDefects++;
+				}
+				if (recentDefects == 0) return 1;
+			}
+
+			// If punished recently, return to cooperation
+			if (oppHistory1[n - 1] == 1 || oppHistory2[n - 1] == 1) {
+				return 0;
+			}
+
+			return 0;
+		}
+	}
+
+	class MajorityRetaliatorPlayer extends Player {
+		int selectAction(int n, int[] myHistory, int[] oppHistory1, int[] oppHistory2) {
+			if (n == 0) return 0;
+
+			int window = Math.min(5, n);
+			int coopCount = 0;
+			int defectCount = 0;
+
+			for (int i = n - window; i < n; i++) {
+				if (oppHistory1[i] == 0) coopCount++;
+				else defectCount++;
+
+				if (oppHistory2[i] == 0) coopCount++;
+				else defectCount++;
+			}
+
+			return defectCount > coopCount ? 1 : 0;
+		}
+	}
+
+	class PavlovLikePlayer extends Player {
+		int selectAction(int n, int[] myHistory, int[] oppHistory1, int[] oppHistory2) {
+			if (n == 0) return 0;
+
+			int myLast = myHistory[n - 1];
+			int opp1Last = oppHistory1[n - 1];
+			int opp2Last = oppHistory2[n - 1];
+
+			int lastPayoff = payoff[myLast][opp1Last][opp2Last];
+
+			// Win-stay, lose-shift
+			if (lastPayoff >= 5) {
+				return myLast;
+			} else {
+				return 1 - myLast;
+			}
+		}
+	}
+	class AdaptivePlayerV4 extends Player {
+		boolean grimMode = false;
+		int punishmentTurns = 0;
+
+		int countDefects(int[] history, int n) {
+			int count = 0;
+			for (int i = 0; i < n; i++) {
+				if (history[i] == 1) count++;
+			}
+			return count;
+		}
+
+		int countRecentDefects(int[] history, int n, int window) {
+			int count = 0;
+			int start = Math.max(0, n - window);
+			for (int i = start; i < n; i++) {
+				if (history[i] == 1) count++;
+			}
+			return count;
+		}
+
+		int selectAction(int n, int[] myHistory, int[] oppHistory1, int[] oppHistory2) {
+			if (n == 0) return 0;
+
+			int last1 = oppHistory1[n - 1];
+			int last2 = oppHistory2[n - 1];
+
+			int total1 = countDefects(oppHistory1, n);
+			int total2 = countDefects(oppHistory2, n);
+
+			int recent1 = countRecentDefects(oppHistory1, n, 5);
+			int recent2 = countRecentDefects(oppHistory2, n, 5);
+
+			double rate1 = (double) total1 / n;
+			double rate2 = (double) total2 / n;
+
+			// Permanent harsh mode once environment looks truly unsafe
+			if (grimMode) {
+				return 1;
+			}
+
+			// Escalate to grim mode on strong evidence of sustained exploitation
+			boolean repeatedMutualDefection =
+				n >= 2 &&
+				oppHistory1[n - 1] == 1 && oppHistory2[n - 1] == 1 &&
+				oppHistory1[n - 2] == 1 && oppHistory2[n - 2] == 1;
+
+			boolean highSustainedDefection =
+				rate1 > 0.55 || rate2 > 0.55 || recent1 >= 4 || recent2 >= 4;
+
+			if (repeatedMutualDefection || highSustainedDefection) {
+				grimMode = true;
+				return 1;
+			}
+
+			// Temporary punishment mode for lighter offences
+			if (punishmentTurns > 0) {
+				punishmentTurns--;
+				return 1;
+			}
+
+			// Mutual cooperation -> cooperate
+			if (last1 == 0 && last2 == 0) {
+				return 0;
+			}
+
+			// Single isolated defection from otherwise cooperative opponent -> forgive once
+			boolean isolated1 = last1 == 1 && rate1 < 0.20 && recent1 == 1;
+			boolean isolated2 = last2 == 1 && rate2 < 0.20 && recent2 == 1;
+
+			if ((isolated1 && last2 == 0) || (isolated2 && last1 == 0)) {
+				return 0;
+			}
+
+			// Both defected last round -> punish hard but not yet grim
+			if (last1 == 1 && last2 == 1) {
+				punishmentTurns = 2;
+				return 1;
+			}
+
+			// One-sided recurring defection -> short punishment
+			if ((last1 == 1 && recent1 >= 2) || (last2 == 1 && recent2 >= 2)) {
+				punishmentTurns = 1;
+				return 1;
+			}
+
+			// Very peaceful environment -> keep cooperating
+			if (rate1 < 0.15 && rate2 < 0.15) {
+				return 0;
+			}
+
+			// Default cautious response
+			return 1;
+		}
+	}
+
+	class AdaptivePlayerV5 extends Player {
+		boolean grimMode = false;
+		boolean usedForgiveness = false;
+
+		int countDefects(int[] history, int n) {
+			int count = 0;
+			for (int i = 0; i < n; i++) {
+				if (history[i] == 1) count++;
+			}
+			return count;
+		}
+
+		int countRecentDefects(int[] history, int n, int window) {
+			int count = 0;
+			int start = Math.max(0, n - window);
+			for (int i = start; i < n; i++) {
+				if (history[i] == 1) count++;
+			}
+			return count;
+		}
+
+		int selectAction(int n, int[] myHistory, int[] oppHistory1, int[] oppHistory2) {
+			if (n == 0) return 0;
+
+			if (grimMode) return 1;
+
+			int last1 = oppHistory1[n - 1];
+			int last2 = oppHistory2[n - 1];
+
+			int total1 = countDefects(oppHistory1, n);
+			int total2 = countDefects(oppHistory2, n);
+
+			int recent1 = countRecentDefects(oppHistory1, n, 5);
+			int recent2 = countRecentDefects(oppHistory2, n, 5);
+
+			double rate1 = (double) total1 / n;
+			double rate2 = (double) total2 / n;
+
+			// Peaceful environment
+			if (last1 == 0 && last2 == 0) {
+				return 0;
+			}
+
+			// Strong evidence of danger -> grim forever
+			if ((last1 == 1 && last2 == 1) ||
+				total1 >= 2 || total2 >= 2 ||
+				recent1 >= 2 || recent2 >= 2 ||
+				rate1 > 0.35 || rate2 > 0.35) {
+				grimMode = true;
+				return 1;
+			}
+
+			// Allow exactly one forgiveness for a single isolated slip
+			boolean isolated1 = last1 == 1 && last2 == 0 && total1 == 1 && recent1 == 1 && rate1 < 0.20;
+			boolean isolated2 = last2 == 1 && last1 == 0 && total2 == 1 && recent2 == 1 && rate2 < 0.20;
+
+			if (!usedForgiveness && (isolated1 || isolated2)) {
+				usedForgiveness = true;
+				return 0;
+			}
+
+			// Otherwise escalate hard
+			grimMode = true;
+			return 1;
+		}
+	}
+
 	/* In our tournament, each pair of strategies will play one match against each other. 
 	 This procedure simulates a single match and returns the scores. */
 	float[] scoresOfMatch(Player A, Player B, Player C, int rounds) {
@@ -157,75 +612,296 @@ public class ThreePrisonersDilemma {
 		result[result.length-1] = next;
 		return result;
 	}
+
 	
 	/* The procedure makePlayer is used to reset each of the Players 
 	 (strategies) in between matches. When you add your own strategy,
 	 you will need to add a new entry to makePlayer, and change numPlayers.*/
 	
-	int numPlayers = 6;
+	int numPlayers = 17;
 	Player makePlayer(int which) {
-		switch (which) {
+    switch (which) {
 		case 0: return new NicePlayer();
 		case 1: return new NastyPlayer();
 		case 2: return new RandomPlayer();
 		case 3: return new TolerantPlayer();
 		case 4: return new FreakyPlayer();
 		case 5: return new T4TPlayer();
-		}
-		throw new RuntimeException("Bad argument passed to makePlayer");
-	}
+		case 6: return new BalancedPlayer();
+		case 7: return new BalancedPlayerV2();
+		case 8: return new AdaptivePlayerV3();
+		case 9: return new GrudgerPlayer();
+		case 10: return new SoftGrudgerPlayer();
+		case 11: return new AlternatorPlayer();
+		case 12: return new ProbePlayer();
+		case 13: return new MajorityRetaliatorPlayer();
+		case 14: return new PavlovLikePlayer();
+		case 15: return new AdaptivePlayerV4();
+		case 16: return new AdaptivePlayerV5();
+    }
+    throw new RuntimeException("Bad argument passed to makePlayer");
+}
 	
 	/* Finally, the remaining code actually runs the tournament. */
 	
-	public static void main (String[] args) {
+	// public static void main(String[] args) {
+    // ThreePrisonersDilemma instance = new ThreePrisonersDilemma();
+
+	// 	if (args.length > 0 && args[0].equalsIgnoreCase("batch")) {
+	// 		int runs = 100;
+	// 		if (args.length > 1) {
+	// 			try {
+	// 				runs = Integer.parseInt(args[1]);
+	// 			} catch (NumberFormatException e) {
+	// 				System.out.println("Invalid batch size. Using default of 100 runs.");
+	// 			}
+	// 		}
+	// 		instance.runBatchEvaluation(runs);
+	// 	} else {
+	// 		instance.runTournament();
+	// 	}
+	// }	
+
+	public static void main(String[] args) {
 		ThreePrisonersDilemma instance = new ThreePrisonersDilemma();
+
+		if (args.length > 0) {
+			if (args[0].equalsIgnoreCase("batch")) {
+				int runs = 100;
+				if (args.length > 1) {
+					try {
+						runs = Integer.parseInt(args[1]);
+					} catch (NumberFormatException e) {
+						System.out.println("Invalid batch size. Using default of 100 runs.");
+					}
+				}
+				instance.runBatchEvaluation(runs);
+				return;
+			}
+
+			if (args[0].equalsIgnoreCase("elite")) {
+				int runs = 1000;
+				if (args.length > 1) {
+					try {
+						runs = Integer.parseInt(args[1]);
+					} catch (NumberFormatException e) {
+						System.out.println("Invalid batch size. Using default of 1000 runs.");
+					}
+				}
+
+				int[] elitePool = {9, 10, 15, 8, 7};
+				instance.runBatchEvaluationForPool(runs, elitePool, "Top Contenders");
+				return;
+			}
+		}
+
 		instance.runTournament();
 	}
 	
 	boolean verbose = true; // set verbose = false if you get too much text output
 	
-	void runTournament() {
+	int[] sortIndicesDescending(float[] values) {
+    int[] sortedOrder = new int[values.length];
+
+    for (int i = 0; i < values.length; i++) {
+        int j = i - 1;
+        for (; j >= 0; j--) {
+            if (values[i] > values[sortedOrder[j]]) {
+                sortedOrder[j + 1] = sortedOrder[j];
+            } else {
+                break;
+            }
+        }
+        sortedOrder[j + 1] = i;
+    }
+
+    return sortedOrder;
+}
+	TournamentResult runTournament() {
 		float[] totalScore = new float[numPlayers];
 
-		// This loop plays each triple of players against each other.
-		// Note that we include duplicates: two copies of your strategy will play once
-		// against each other strategy, and three copies of your strategy will play once.
+		for (int i = 0; i < numPlayers; i++) {
+			for (int j = i; j < numPlayers; j++) {
+				for (int k = j; k < numPlayers; k++) {
 
-		for (int i=0; i<numPlayers; i++) for (int j=i; j<numPlayers; j++) for (int k=j; k<numPlayers; k++) {
+					Player A = makePlayer(i);
+					Player B = makePlayer(j);
+					Player C = makePlayer(k);
 
-			Player A = makePlayer(i); // Create a fresh copy of each player
-			Player B = makePlayer(j);
-			Player C = makePlayer(k);
-			int rounds = 90 + (int)Math.rint(20 * Math.random()); // Between 90 and 110 rounds
-			float[] matchResults = scoresOfMatch(A, B, C, rounds); // Run match
-			totalScore[i] = totalScore[i] + matchResults[0];
-			totalScore[j] = totalScore[j] + matchResults[1];
-			totalScore[k] = totalScore[k] + matchResults[2];
-			if (verbose)
-				System.out.println(A.name() + " scored " + matchResults[0] +
-						" points, " + B.name() + " scored " + matchResults[1] + 
-						" points, and " + C.name() + " scored " + matchResults[2] + " points.");
-		}
-		int[] sortedOrder = new int[numPlayers];
-		// This loop sorts the players by their score.
-		for (int i=0; i<numPlayers; i++) {
-			int j=i-1;
-			for (; j>=0; j--) {
-				if (totalScore[i] > totalScore[sortedOrder[j]]) 
-					sortedOrder[j+1] = sortedOrder[j];
-				else break;
+					int rounds = 90 + (int) Math.rint(20 * Math.random());
+					float[] matchResults = scoresOfMatch(A, B, C, rounds);
+
+					totalScore[i] = totalScore[i] + matchResults[0];
+					totalScore[j] = totalScore[j] + matchResults[1];
+					totalScore[k] = totalScore[k] + matchResults[2];
+
+					if (verbose) {
+						System.out.println(
+							A.name() + " scored " + matchResults[0] +
+							" points, " + B.name() + " scored " + matchResults[1] +
+							" points, and " + C.name() + " scored " + matchResults[2] + " points."
+						);
+					}
+				}
 			}
-			sortedOrder[j+1] = i;
 		}
-		
-		// Finally, print out the sorted results.
-		if (verbose) System.out.println();
-		System.out.println("Tournament Results");
-		for (int i=0; i<numPlayers; i++) 
-			System.out.println(makePlayer(sortedOrder[i]).name() + ": " 
-				+ totalScore[sortedOrder[i]] + " points.");
-		
-	} // end of runTournament()
-	
+
+		int[] sortedOrder = sortIndicesDescending(totalScore);
+
+		if (verbose) {
+			System.out.println();
+			System.out.println("Tournament Results");
+			for (int i = 0; i < numPlayers; i++) {
+				System.out.println(makePlayer(sortedOrder[i]).name() + ": "
+					+ totalScore[sortedOrder[i]] + " points.");
+			}
+		}
+
+		return new TournamentResult(totalScore, sortedOrder);
+	}
+
+	TournamentResult runTournamentForPool(int[] pool) {
+		float[] totalScore = new float[pool.length];
+
+		for (int a = 0; a < pool.length; a++) {
+			for (int b = a; b < pool.length; b++) {
+				for (int c = b; c < pool.length; c++) {
+
+					Player A = makePlayer(pool[a]);
+					Player B = makePlayer(pool[b]);
+					Player C = makePlayer(pool[c]);
+
+					int rounds = 90 + (int) Math.rint(20 * Math.random());
+					float[] matchResults = scoresOfMatch(A, B, C, rounds);
+
+					totalScore[a] += matchResults[0];
+					totalScore[b] += matchResults[1];
+					totalScore[c] += matchResults[2];
+
+					if (verbose) {
+						System.out.println(
+							A.name() + " scored " + matchResults[0] +
+							" points, " + B.name() + " scored " + matchResults[1] +
+							" points, and " + C.name() + " scored " + matchResults[2] + " points."
+						);
+					}
+				}
+			}
+		}
+
+		int[] sortedOrder = sortIndicesDescending(totalScore);
+
+		if (verbose) {
+			System.out.println();
+			System.out.println("Pool Tournament Results");
+			for (int i = 0; i < pool.length; i++) {
+				int idx = sortedOrder[i];
+				System.out.println(makePlayer(pool[idx]).name() + ": " + totalScore[idx] + " points.");
+			}
+		}
+
+		return new TournamentResult(totalScore, sortedOrder);
+	}
+
+	void runBatchEvaluation(int numTournaments) {
+		boolean originalVerbose = verbose;
+		verbose = false;
+
+		float[] cumulativeScores = new float[numPlayers];
+		float[] cumulativeRanks = new float[numPlayers];
+		int[] firstPlaceCounts = new int[numPlayers];
+
+		for (int t = 0; t < numTournaments; t++) {
+			TournamentResult result = runTournament();
+
+			for (int i = 0; i < numPlayers; i++) {
+				cumulativeScores[i] += result.totalScore[i];
+			}
+
+			for (int position = 0; position < numPlayers; position++) {
+				int playerIndex = result.sortedOrder[position];
+				cumulativeRanks[playerIndex] += (position + 1);
+
+				if (position == 0) {
+					firstPlaceCounts[playerIndex]++;
+				}
+			}
+		}
+
+		verbose = originalVerbose;
+
+		float[] averageScores = new float[numPlayers];
+		float[] averageRanks = new float[numPlayers];
+
+		for (int i = 0; i < numPlayers; i++) {
+			averageScores[i] = cumulativeScores[i] / numTournaments;
+			averageRanks[i] = cumulativeRanks[i] / numTournaments;
+		}
+
+		int[] finalOrder = sortIndicesDescending(averageScores);
+
+		System.out.println("Batch Evaluation Results (" + numTournaments + " tournaments)");
+		for (int pos = 0; pos < numPlayers; pos++) {
+			int i = finalOrder[pos];
+			System.out.printf(
+				"%d. %s | avg score = %.4f | avg rank = %.2f | first-place finishes = %d%n",
+				pos + 1,
+				makePlayer(i).name(),
+				averageScores[i],
+				averageRanks[i],
+				firstPlaceCounts[i]
+			);
+		}
+	}
+	void runBatchEvaluationForPool(int numTournaments, int[] pool, String poolName) {
+		boolean originalVerbose = verbose;
+		verbose = false;
+
+		float[] cumulativeScores = new float[pool.length];
+		float[] cumulativeRanks = new float[pool.length];
+		int[] firstPlaceCounts = new int[pool.length];
+
+		for (int t = 0; t < numTournaments; t++) {
+			TournamentResult result = runTournamentForPool(pool);
+
+			for (int i = 0; i < pool.length; i++) {
+				cumulativeScores[i] += result.totalScore[i];
+			}
+
+			for (int position = 0; position < pool.length; position++) {
+				int playerIndexInPool = result.sortedOrder[position];
+				cumulativeRanks[playerIndexInPool] += (position + 1);
+
+				if (position == 0) {
+					firstPlaceCounts[playerIndexInPool]++;
+				}
+			}
+		}
+
+		verbose = originalVerbose;
+
+		float[] averageScores = new float[pool.length];
+		float[] averageRanks = new float[pool.length];
+
+		for (int i = 0; i < pool.length; i++) {
+			averageScores[i] = cumulativeScores[i] / numTournaments;
+			averageRanks[i] = cumulativeRanks[i] / numTournaments;
+		}
+
+		int[] finalOrder = sortIndicesDescending(averageScores);
+
+		System.out.println("Focused Pool Results: " + poolName + " (" + numTournaments + " tournaments)");
+		for (int pos = 0; pos < pool.length; pos++) {
+			int idx = finalOrder[pos];
+			System.out.printf(
+				"%d. %s | avg score = %.4f | avg rank = %.2f | first-place finishes = %d%n",
+				pos + 1,
+				makePlayer(pool[idx]).name(),
+				averageScores[idx],
+				averageRanks[idx],
+				firstPlaceCounts[idx]
+			);
+		}
+	}
 } // end of class PrisonersDilemma
 
